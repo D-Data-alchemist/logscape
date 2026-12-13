@@ -1,0 +1,48 @@
+## The problem
+
+Log files get big. Load a million lines into a web page the usual way and the page freezes while it reads them. A bad search pattern can freeze it for good.
+
+I built logscape to learn how to keep a page usable with that much data. It makes realistic fake logs in your browser, or opens a file from your computer without uploading it.
+
+<Architecture />
+
+## Why this, not that
+
+<Decision chose="Typed arrays of bytes" instead="A JavaScript object for every line" cost="The code works with byte positions, and ignoring case only works for A to Z.">
+A million small objects take a lot of memory and slow down garbage collection. Here the lines are one block of bytes plus a few number arrays. A million lines take about 79 MB of text plus 13 bytes per line.
+</Decision>
+
+<Decision chose="A worker that can be thrown away for regex" instead="Running regex in the main worker" cost="Lines are copied to that worker for each search.">
+JavaScript can't interrupt a regular expression that runs too long. If it ran next to the logs, ending it would lose them. In its own worker, it can be ended after 2 seconds, and the logs stay.
+</Decision>
+
+<Decision chose="My own virtual grid" instead="A virtual list library" cost="I had to write and test the scrolling myself.">
+Some browsers won't let an element be as tall as a million rows. I needed control over how the scrollbar maps to rows, and it is a small amount of code.
+</Decision>
+
+<Decision chose="Filtering in slices" instead="Filtering everything in one go" cost="The whole filter takes a little longer.">
+After each slice of 20,000 lines the worker sends what it has found and reads new messages. So the first matches appear quickly, and typing a new search cancels the old one.
+</Decision>
+
+<h2 id="mistakes">Mistakes I made</h2>
+
+<Mistake title="Loading a million lines took 40 seconds" symptom="50,000 lines loaded in under a second, but a million took 30 to 40 seconds." cause="For each chunk, the search for the next newline ran through the empty end of a 90 MB buffer. I first spent time making the generator faster, which wasn't the problem." fix="I timed parsing on its own, then searched only the part of the buffer that holds data. Loading now takes about 7 seconds, and the app shows how much of that is parsing." />
+
+<Mistake title="My slow pattern test wasn't slow" symptom="The pattern I used to test the 2 second limit finished in 3 seconds without being stopped." cause="I picked it without measuring it on these lines." fix="I timed several patterns on a real line first. The one I use now really runs forever, and the app stops it." />
+
+<Mistake title="Old results looked current" symptom="While a slow search ran, the page still showed the previous count as if it were finished." cause="The result was only replaced when the first batch of the new search arrived." fix="Starting a search now marks the result as unfinished straight away." />
+
+## Results
+
+Measured in Chrome on a 4-core 2016 laptop, with other work running:
+
+- A million generated lines (79 MB) loaded in 6.7 to 7.8 seconds. Parsing took 1.3 to 1.7 seconds of that.
+- Level filters over a million lines took 100 to 170 ms. Text searches took 1.2 to 1.9 seconds, with first matches after 40 to 500 ms.
+- The longest freeze of the page was 161 ms, which I think happened while the app started. Scrolling reached line 1,000,000 with the keyboard and the middle by dragging.
+- 38 tests cover parsing, filtering, the chart, the URL, the scroll mapping and the regex time limit.
+
+I only tested Chrome, and only with generated logs and one small file format.
+
+## What I'd do next
+
+Make text search faster, test Firefox and Safari, and handle more log formats, such as JSON lines.

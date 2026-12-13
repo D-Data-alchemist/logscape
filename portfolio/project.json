@@ -1,0 +1,14 @@
+{
+  "what": "A log viewer that searches and filters a million lines in the browser while the page stays usable.",
+  "how": "A Web Worker holds every line in a few typed arrays and filters in slices, sending results in batches. A second worker runs regular expressions and is ended if one takes too long. The grid draws only the rows on screen.",
+  "problem": "Log files get big. Load a million lines into a page the usual way and it freezes, sometimes for good.",
+  "stack": ["TypeScript", "React", "Vite", "Web Workers", "Vitest"],
+  "nodes": [
+    {"id": "source", "label": "Logs", "tech": "Generator or local file", "col": 0, "row": 0, "does": "Makes realistic fake logs, or reads a file from your computer piece by piece. Nothing is uploaded.", "tradeoff": "Reading in pieces means a line can be split between two pieces, so the store has to join them."},
+    {"id": "worker", "label": "Log worker", "tech": "Typed arrays", "col": 1, "row": 0, "does": "Keeps the raw bytes plus the start, time and level of every line, then filters in slices of 20,000 lines.", "tradeoff": "Working on bytes is fast, but ignoring case only works for A to Z."},
+    {"id": "regex", "label": "Regex worker", "tech": "Disposable", "col": 1, "row": 1, "does": "Runs regular expressions on batches of lines. If a batch takes over 2 seconds it is ended.", "tradeoff": "Lines are copied to it for each search, which costs time and memory."},
+    {"id": "page", "label": "Page", "tech": "React", "col": 2, "row": 0, "does": "Shows the counts, the chart over time and the visible rows. Filters live in the URL.", "tradeoff": "It asks for rows as you scroll, so very fast scrolling can show blank rows for a moment."},
+    {"id": "grid", "label": "Grid", "tech": "Hand-written virtual list", "col": 3, "row": 0, "does": "Draws about 30 rows and maps the scrollbar onto a million, beyond the height browsers allow.", "tradeoff": "Its scrolling code is mine, so it needed its own tests."}
+  ],
+  "edges": [["source", "worker"], ["worker", "regex"], ["worker", "page"], ["page", "grid"]]
+}
